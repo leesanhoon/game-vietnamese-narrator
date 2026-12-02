@@ -274,7 +274,21 @@ def vieneu_once(text):
     return urllib.request.urlopen(req, timeout=CFG.get("vieneu_timeout", 8)).read()
 
 
-STATS = {"vieneu": 0, "edge": 0, "google": 0, "an": 0}
+def vifast_once(text):
+    """Giong ViFastTts chay tren CPU (ONNX) - khong dung GPU nen khong tranh voi game.
+    Nhanh hon VieNeu ~10 lan nhung chi co mot giong nu."""
+    import urllib.request
+    body = json.dumps({"text": text}).encode("utf-8")
+    req = urllib.request.Request(CFG.get("vifast_url", "http://127.0.0.1:8732/api/tts"),
+                                 body, {"Content-Type": "application/json"})
+    return urllib.request.urlopen(req, timeout=CFG.get("vifast_timeout", 8)).read()
+
+
+# Giong chay tren may: ten engine -> ham goi
+LOCAL_TTS = {"vieneu": vieneu_once, "vifast": vifast_once}
+
+
+STATS = {"vieneu": 0, "vifast": 0, "edge": 0, "google": 0, "an": 0}
 # Che do "dinh" giong: uu tien HoaiMy; neu HoaiMy cham -> dinh Google mot luc cho giong
 # khong nhay qua lai, nhung van tham do HoaiMy ngam de tu quay lai khi on dinh.
 VOICE = {"mode": "edge", "good": 0}
@@ -307,12 +321,17 @@ async def synth(it: Item):
     t = time.time()
     say = pronounce(it.text)
 
-    # --- Giong chinh: VieNeu chay tren may (GPU) ---
-    # Khi dang choi game, GPU ban -> VieNeu co the cham 6-10s. Khong bao gio cho no:
-    # chay song song giong du phong, ai xong truoc trong han "vieneu_grace" thi dung.
-    if CFG.get("engine", "vieneu") == "vieneu" and VOICE.get("vieneu_ok", True):
-        grace_v = CFG.get("vieneu_grace", 1.2)
-        vn = asyncio.ensure_future(asyncio.to_thread(vieneu_once, say))
+    # --- Giong chinh chay tren may (config: engine = vieneu | vifast | none) ---
+    # VieNeu dung GPU -> khi choi game GPU ban co the cham 6-10s.
+    # ViFastTts dung CPU -> khong tranh voi game, nhanh hon nhung chi co 1 giong nu.
+    # Du dung engine nao cung khong bao gio ngoi cho: chay song song giong du phong,
+    # ai xong truoc trong han "<engine>_grace" thi dung.
+    ENG = CFG.get("engine", "vieneu")
+    local_fn = LOCAL_TTS.get(ENG)
+    if local_fn and VOICE.get("local_ok", True):
+        name = {"vieneu": "VieNeu", "vifast": "ViFast"}.get(ENG, ENG)
+        grace_v = CFG.get(f"{ENG}_grace", 1.2)
+        vn = asyncio.ensure_future(asyncio.to_thread(local_fn, say))
         gg = asyncio.ensure_future(asyncio.to_thread(google_once, say))
         try:
             await asyncio.wait_for(asyncio.shield(vn), grace_v)
@@ -321,39 +340,39 @@ async def synth(it: Item):
         got = vn.result() if (vn.done() and not vn.cancelled() and not vn.exception()) else None
         if got:
             it.audio = got
-            STATS["vieneu"] = STATS.get("vieneu", 0) + 1
-            VOICE["vieneu_slow"] = 0
-            log(f"VieNeu {int((time.time()-t)*1000)}ms:", it.text[:40])
+            STATS[ENG] = STATS.get(ENG, 0) + 1
+            VOICE["local_slow"] = 0
+            log(f"{name} {int((time.time()-t)*1000)}ms:", it.text[:40])
             gg.cancel(); it.ready.set(); return
 
-        # VieNeu khong kip -> dung giong du phong ngay, khong de cau bi tre
-        VOICE["vieneu_slow"] = VOICE.get("vieneu_slow", 0) + 1
+        # giong tren may khong kip -> dung giong du phong ngay, khong de cau bi tre
+        VOICE["local_slow"] = VOICE.get("local_slow", 0) + 1
         try:
             it.audio = await asyncio.wait_for(asyncio.shield(gg), 4)
             STATS["google"] += 1
-            log(f"Google {int((time.time()-t)*1000)}ms (VieNeu cham):", it.text[:40])
+            log(f"Google {int((time.time()-t)*1000)}ms ({name} cham):", it.text[:40])
         except Exception:
             pass
-        if not it.audio:                       # du phong cuoi: cho VieNeu them chut
+        if not it.audio:                       # du phong cuoi: cho them chut
             try:
                 it.audio = await asyncio.wait_for(asyncio.shield(vn), 6)
-                STATS["vieneu"] = STATS.get("vieneu", 0) + 1
+                STATS[ENG] = STATS.get(ENG, 0) + 1
             except Exception:
                 pass
-        if VOICE["vieneu_slow"] >= CFG.get("vieneu_slow_max", 3):
-            VOICE["vieneu_ok"] = False
-            VOICE["vieneu_fails"] = VOICE.get("vieneu_fails", 0) + 1
-            hold = min(900, CFG.get("vieneu_hold_s", 90) * (2 ** (VOICE["vieneu_fails"] - 1)))
-            VOICE["vieneu_retry_at"] = time.time() + hold
-            log(f"VieNeu cham {VOICE['vieneu_slow']} cau lien (GPU ban vi game) "
-                f"-> dung giong du phong {int(hold)}s")
+        if VOICE["local_slow"] >= CFG.get(f"{ENG}_slow_max", 3):
+            VOICE["local_ok"] = False
+            VOICE["local_fails"] = VOICE.get("local_fails", 0) + 1
+            hold = min(900, CFG.get(f"{ENG}_hold_s", 90) * (2 ** (VOICE["local_fails"] - 1)))
+            VOICE["local_retry_at"] = time.time() + hold
+            log(f"{name} cham {VOICE['local_slow']} cau lien -> dung giong du phong {int(hold)}s")
         if it.audio:
             it.ready.set(); return
         # khong co gi -> roi xuong duong Edge/Google ben duoi
 
-    if not VOICE.get("vieneu_ok", True) and time.time() >= VOICE.get("vieneu_retry_at", 0):
-        VOICE["vieneu_ok"] = True; VOICE["vieneu_slow"] = 0
-        log("thu lai VieNeu")
+    if not VOICE.get("local_ok", True) and time.time() >= VOICE.get("local_retry_at", 0):
+        VOICE["local_ok"] = True; VOICE["local_slow"] = 0
+        log("thu lai giong tren may")
+
 
     grace = CFG.get("edge_grace", 1.0)          # cho HoaiMy toi da bao lau
     edge = asyncio.ensure_future(_edge_task(say))

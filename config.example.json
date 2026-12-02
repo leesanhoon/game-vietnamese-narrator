@@ -1,13 +1,22 @@
 {
   "engine": "vieneu",
+  "_engine_note": "vieneu = nhiều giọng, chạy GPU, tự nhiên hơn | vifast = 1 giọng nữ, chạy CPU, nhanh hơn ~10 lần, không tranh GPU với game",
   "vieneu_url": "http://127.0.0.1:8731/tts",
   "vieneu_voice": "Hải Đăng",
   "vieneu_grace": 2.0,
   "vieneu_slow_max": 3,
   "vieneu_hold_s": 90,
-
+  "vifast_url": "http://127.0.0.1:8732/api/tts",
+  "vifast_grace": 1.0,
+  "vifast_slow_max": 3,
+  "vifast_hold_s": 90,
   "source": "ocr",
-  "ocr_capture": [300, 780, 1320, 300],
+  "ocr_capture": [
+    300,
+    780,
+    1320,
+    300
+  ],
   "ocr_filter": {
     "y_min": 810,
     "y_max": 960,
@@ -17,20 +26,16 @@
     "h_max": 45
   },
   "ocr_interval": 0.15,
-
   "pron_file": "phien_am.json",
   "hud_terms": [],
-
   "stable_ms": 180,
   "frag_hold_ms": 2500,
   "frag_max_words": 3,
   "min_len": 2,
-
   "speed_base": 1.15,
   "speed_step": 0.2,
   "speed_max": 1.7,
   "volume": 1.0,
-
   "voice": "vi-VN-HoaiMyNeural",
   "pitch": "+0Hz",
   "edge_grace": 1.0,

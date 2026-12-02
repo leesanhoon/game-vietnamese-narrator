@@ -22,7 +22,28 @@ Không cần mạng, không cần API key, không tốn tiền. Không đụng v
 | p90 | 0.56s |
 | Tỷ lệ dùng giọng offline | **100%** |
 | Câu bị mất | 0 |
-| Thời gian tạo giọng | ~354ms |
+
+## Hai giọng offline — chọn trong config
+
+| | **VieNeu** (`engine: "vieneu"`) | **ViFastTts** (`engine: "vifast"`) |
+|---|---|---|
+| Chạy trên | GPU (NVIDIA) | **CPU** |
+| Tạo giọng, câu ngắn | ~300ms | **27ms** |
+| Tạo giọng, câu dài 8s | ~780ms | **117ms** |
+| Số giọng | **25** (nam + nữ, 3 miền) | 1 (nữ) |
+| Độ tự nhiên | **Cao hơn** (model lớn) | Khá (6.1M tham số) |
+| Tranh GPU với game | **Có** — nếu game ăn 97% GPU thì chậm 6-10s | Không |
+| Cài đặt | Python + torch CUDA (~4GB) | **1 file .exe** (124MB) |
+| Giấy phép giọng | CC BY-NC (phi thương mại) | CC BY-NC (phi thương mại) |
+
+Số đo trên cùng máy, cùng câu thoại.
+
+**Chọn cái nào:**
+- **Máy không có GPU NVIDIA** → `vifast`, không có lựa chọn khác.
+- **Có GPU nhưng game ăn hết** → `vifast` cho độ trễ ổn định, hoặc giới hạn FPS game rồi dùng `vieneu`.
+- **GPU còn dư, muốn giọng hay nhất** → `vieneu`.
+
+Đổi engine: sửa `"engine"` trong `config.json` rồi khởi động lại. `start.bat` tự bật đúng server.
 
 ---
 
@@ -69,10 +90,10 @@ Hàng đợi FIFO, không bao giờ cắt câu đang đọc. Khi phụ đề đ�
 ## Cần gì
 
 - Windows 10/11
-- GPU NVIDIA (khuyến nghị — không có thì vẫn chạy bằng giọng online dự phòng)
+- GPU NVIDIA — **chỉ cần nếu dùng VieNeu**. Dùng ViFastTts thì CPU là đủ.
 - Python 3.11
 - [LunaTranslator](https://github.com/HIllya51/LunaTranslator) — chỉ để lấy engine OCR của Snipping Tool
-- [VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) phiên bản **>= 3.8.6**
+- Một trong hai máy chủ giọng: **[ViFastTts](https://github.com/vifast-oss/ViFastTts)** (CPU, 1 file exe) hoặc **[VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) >= 3.8.6** (GPU, 25 giọng)
 
 > ⚠️ **Bảo mật:** vieneu dưới 3.8.6 dính lỗ hổng [GHSA-v89x-433c-4w5r](https://github.com/pnnbao97/VieNeu-TTS/security/advisories/GHSA-v89x-433c-4w5r) (mức High) — cho phép chạy mã tùy ý khi load model lạ. Luôn dùng >= 3.8.6.
 
@@ -80,7 +101,24 @@ Hàng đợi FIFO, không bao giờ cắt câu đang đọc. Khi phụ đề đ�
 
 ## Cài đặt
 
-### 1. Máy chủ giọng nói (VieNeu-TTS)
+Chọn **một** trong hai máy chủ giọng (hoặc cài cả hai rồi đổi qua lại bằng config).
+
+### 1a. ViFastTts — CPU, nhanh nhất, dễ cài nhất
+
+Không cần Python, không cần GPU:
+
+```bash
+# Tải vifasttts-cli-windows-x64.zip (~124MB) từ https://tts.vifast.org/#tai-ve
+# Giải nén vào ~/Apps/ViFastTts
+cd ~/Apps/ViFastTts
+./vifasttts.exe server --acoustic models/acoustic.onnx --vocoder models/vocoder.onnx --port 8732 --api-only
+```
+
+Khởi động trong ~2 giây. Đặt `"engine": "vifast"` trong `config.json`.
+
+Repo: [vifast-oss/ViFastTts](https://github.com/vifast-oss/ViFastTts) — code MIT/Apache-2.0, model giọng CC BY-NC 4.0 (chỉ phi thương mại).
+
+### 1b. VieNeu-TTS — GPU, nhiều giọng, tự nhiên hơn
 
 ```bash
 mkdir -p ~/Apps/VieNeuTTS && cd ~/Apps/VieNeuTTS
@@ -142,13 +180,20 @@ Bấm `start.bat`. Nó tự bật máy chủ giọng nếu chưa chạy, rồi m
 ```json
 {
   "engine": "vieneu",
-  "vieneu_url": "http://127.0.0.1:8731/tts",
   "vieneu_voice": "Hải Đăng",
   "vieneu_grace": 2.0,
   "vieneu_slow_max": 3,
   "vieneu_hold_s": 90
 }
 ```
+
+Đổi `"engine"` thành `"vifast"` để dùng giọng CPU. Mỗi engine có bộ `*_grace` / `*_slow_max` / `*_hold_s` riêng:
+
+- `*_grace` — chờ giọng offline tối đa bao lâu trước khi dùng giọng dự phòng. ViFast đặt 1.0s là thừa (thực tế 27-117ms); VieNeu cần 2.0s.
+- `*_slow_max` — chậm liên tiếp bao nhiêu câu thì tạm nghỉ.
+- `*_hold_s` — nghỉ bao lâu rồi thử lại (nhân đôi mỗi lần).
+
+
 
 VieNeu có 25 giọng dựng sẵn. Một số giọng nam hợp game miền Tây: `Hải Đăng`, `Adam bựa`, `Thái Sơn`, `Quang Sơn`. Xem đủ danh sách:
 
@@ -215,12 +260,12 @@ Sửa file rồi khởi động lại là có hiệu lực. Log vẫn giữ nguy
 
 Chạy **song song** giọng offline và giọng online, ai xong trước trong `vieneu_grace` giây thì dùng:
 
-1. **VieNeu** (offline, GPU) — giọng chính
+1. **VieNeu hoặc ViFastTts** (offline) — giọng chính, theo `engine` trong config
 2. **Google TTS** — khi GPU bận
 3. **Edge TTS** — dự phòng tiếp
 4. **SAPI tiếng Việt** — cuối cùng
 
-Nếu VieNeu chậm `vieneu_slow_max` câu liên tiếp, nó tự nghỉ `vieneu_hold_s` giây rồi thử lại (thời gian nghỉ nhân đôi mỗi lần).
+Nếu giọng offline chậm `<engine>_slow_max` câu liên tiếp, nó tự nghỉ `<engine>_hold_s` giây rồi thử lại (thời gian nghỉ nhân đôi mỗi lần).
 
 ---
 
@@ -228,7 +273,10 @@ Nếu VieNeu chậm `vieneu_slow_max` câu liên tiếp, nó tự nghỉ `vieneu
 
 **Giọng offline chậm 6-10 giây khi chơi game**
 
-Game đang chiếm GPU ~97%. Giới hạn FPS game (NVIDIA Control Panel → Max Frame Rate 60) hoặc hạ đồ họa một bậc. Đo thực tế: 6516ms → **376ms**.
+Game đang chiếm GPU ~97%. Hai cách:
+
+1. **Đổi sang `"engine": "vifast"`** — chạy CPU, không tranh GPU, 27-117ms bất kể game nặng thế nào. Đánh đổi: chỉ 1 giọng nữ.
+2. **Giới hạn FPS game** (NVIDIA Control Panel → Max Frame Rate 60) hoặc hạ đồ họa một bậc. Đo thực tế: 6516ms → **376ms**, vẫn giữ được 25 giọng của VieNeu.
 
 **Máy chủ TTS chết im lặng khi mở bằng `start.bat`**
 
@@ -253,7 +301,7 @@ So text trong `narrator.log` với phụ đề trên màn hình. Nếu log đún
 - **Một giọng cho tất cả nhân vật.** Hầu hết game không hiện tên người nói trong phụ đề nên không tách được giọng theo nhân vật.
 - **Chỉ chạy Windows** — phụ thuộc engine OCR của Snipping Tool.
 - **Fullscreen độc quyền** có thể chặn chụp màn hình; chuyển sang chế độ cửa sổ không viền.
-- **Cần GPU** để có độ trễ dưới 1 giây. Không có GPU thì rơi về giọng online.
+- **Giọng offline đều là CC BY-NC** (phi thương mại) — dùng cá nhân thì không sao, nhưng đừng đóng gói bán.
 - Hội thoại nhiều người nói nhanh vẫn có thể dồn 3-8 giây — cái giá của việc đọc đủ mọi câu.
 
 ---
