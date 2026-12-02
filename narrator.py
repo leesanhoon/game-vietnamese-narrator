@@ -51,6 +51,12 @@ def strip_accents(s):
     return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn").replace("đ", "d").replace("Đ", "D")
 
 
+# Ten co che/HUD rieng cua tung game - khai bao trong config.json: "hud_terms"
+# vd RDR2: ["Dead Eye", "Vòng Chọn", "Chế độ ảnh"]
+_hud = [t for t in CFG.get("hud_terms", []) if t.strip()]
+_HUD_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in _hud) + r")\b", re.I) if _hud else None
+
+
 def norm(s):
     s = strip_accents(s.lower())
     return re.sub(r"[^a-z0-9 ]+", "", re.sub(r"\s+", " ", s)).strip()
@@ -71,8 +77,10 @@ def clean(text):
     text = re.sub(r"^(?:[A-ZÀ-Ỹ0-9]{2,}\s+){2,}(?=[A-ZÀ-Ỹ][a-zà-ỹ])", "", text)
     # bo huong dan dieu khien: "Giữ X ...", "nhấn RT ...", "thả LE ..." (co ten nut tay cam/phim)
     BTN = r"(?:[A-Z]|LB|RB|LT|RT|LE|RE|L[1-3]|R[1-3]|LS|RS|Esc|Tab|Shift|Ctrl|Alt|Space|Enter|F\d+|[↑↓←→])"
-    if re.search(r"(?i:\b(?:nhấn|giữ|bấm|thả|ấn|chạm)\b)\s+(?:\S+\s+){0,2}" + BTN + r"\b", text) \
-            or re.search(r"\b(?:Dead Eye|Vòng Chọn|Chế độ ảnh)\b", text, re.I):
+    if re.search(r"(?i:\b(?:nhấn|giữ|bấm|thả|ấn|chạm)\b)\s+(?:\S+\s+){0,2}" + BTN + r"\b", text):
+        return ""
+    # bo ten co che rieng cua tung game (dat trong config: "hud_terms")
+    if _HUD_RE and _HUD_RE.search(text):
         return ""
     return text
 
@@ -278,34 +286,21 @@ async def _edge_task(text):
     return a, time.time() - t
 
 
-PRON_PATH = os.path.join(os.path.dirname(CFG_PATH), "phien_am.json")
-PRON_DEFAULT = {
-    "O'Driscoll": "Ô-đrít-côn", "0'Driscoll": "Ô-đrít-côn", "ODriscoll": "Ô-đrít-côn", "Driscoll": "Đrít-côn",
-    "Arthur": "Á-thơ", "Morgan": "Mo-gần", "Dutch": "Đất", "van der Linde": "van đơ Lin",
-    "John": "Giôn", "Marston": "Mác-xtơn", "Javier": "Ha-vi-e", "Charles": "Sác-lơ",
-    "Hosea": "Hô-xi-a", "Micah": "Mai-ca", "Bill": "Biu", "Williamson": "Uy-li-am-xơn",
-    "Sadie": "Xây-đi", "Adler": "Át-lơ", "Abigail": "Áp-bi-gâu", "Jack": "Giách", "Molly": "Mo-li",
-    "Tilly": "Ti-li", "Karen": "Ca-rần", "Lenny": "Le-ni", "Sean": "Sôn", "Kieran": "Ki-rần",
-    "Pearson": "Pia-xơn", "Strauss": "Xờ-trao", "Swanson": "Xoan-xơn", "Uncle": "Ăng-cồ",
-    "Colm": "Côm", "Pinkerton": "Pinh-cơ-tơn", "Pinkertons": "Pinh-cơ-tơn", "Blackwater": "Bờ-lách-oa-tơ",
-    "Valentine": "Va-lân-tai", "Saint Denis": "Xanh Đơ-ni", "Rhodes": "Râu-đơ", "Strawberry": "Xờ-tro-be-ri",
-    "Grimshaw": "Grim-sô", "Davey": "Đây-vi", "Mac": "Mác", "Herr": "He", "Matthews": "Ma-thiu",
-    "Smith": "Xờ-mít", "Leviticus": "Lơ-vi-ti-cớt", "Cornwall": "Con-oan", "Tacitus": "Ta-xi-tớt",
-    "Kilpatrick": "Kiu-pát-trích", "Braithwaite": "Brây-quết", "Gray": "Grây", "Reverend": "Mục sư",
-    "Swanson's": "Xoan-xơn", "Eagle Eye": "Ích-gồ Ai", "Dead Eye": "Đét Ai", "okay": "ô kê", "Okay": "Ô kê",
-}
-if not os.path.exists(PRON_PATH):
-    json.dump(PRON_DEFAULT, open(PRON_PATH, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+# Bang phien am ten rieng -> cach doc tieng Viet. Rieng tung game.
+# Duong dan dat trong config: "pron_file" (mac dinh phien_am.json canh script).
+PRON_PATH = os.path.join(os.path.dirname(CFG_PATH), CFG.get("pron_file", "phien_am.json"))
 try:
     PRON = json.load(open(PRON_PATH, encoding="utf-8"))
 except Exception:
-    PRON = PRON_DEFAULT
-_PRON_RE = re.compile(r"(?<![\wÀ-ỹ])(" + "|".join(re.escape(k) for k in sorted(PRON, key=len, reverse=True)) + r")(?![\wÀ-ỹ])")
+    PRON = {}          # khong co file -> doc nguyen van, khong doi gi
+    log(f"khong doc duoc {os.path.basename(PRON_PATH)} - se doc nguyen van ten rieng")
+_PRON_RE = (re.compile(r"(?<![\wÀ-ỹ])(" + "|".join(re.escape(k) for k in sorted(PRON, key=len, reverse=True)) + r")(?![\wÀ-ỹ])")
+            if PRON else None)
 
 
 def pronounce(text):
     """Chi doi chu khi dua vao giong doc (log van giu nguyen ban goc)."""
-    return _PRON_RE.sub(lambda m: PRON[m.group(1)], text) if PRON else text
+    return _PRON_RE.sub(lambda m: PRON[m.group(1)], text) if _PRON_RE else text
 
 
 async def synth(it: Item):

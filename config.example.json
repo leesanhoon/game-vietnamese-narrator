@@ -1,30 +1,13 @@
 {
   "engine": "vieneu",
   "vieneu_url": "http://127.0.0.1:8731/tts",
-  "vieneu_voice": "Adam bựa",
-  "vieneu_timeout": 8,
+  "vieneu_voice": "Hải Đăng",
   "vieneu_grace": 2.0,
   "vieneu_slow_max": 3,
   "vieneu_hold_s": 90,
-  "ws": "ws://127.0.0.1:2333/api/ws/text/origin",
-  "voice": "vi-VN-HoaiMyNeural",
-  "pitch": "+0Hz",
-  "volume": 1.0,
-  "fallback_windows_voice": true,
-  "min_len": 2,
-  "stable_ms": 180,
-  "speed_base": 1.15,
-  "speed_step": 0.2,
-  "speed_max": 1.7,
-  "edge_grace": 1.0,
-  "edge_recover": 0.8,
+
   "source": "ocr",
-  "ocr_capture": [
-    300,
-    780,
-    1320,
-    300
-  ],
+  "ocr_capture": [300, 780, 1320, 300],
   "ocr_filter": {
     "y_min": 810,
     "y_max": 960,
@@ -34,8 +17,26 @@
     "h_max": 45
   },
   "ocr_interval": 0.15,
+
+  "pron_file": "phien_am.json",
+  "hud_terms": [],
+
+  "stable_ms": 180,
   "frag_hold_ms": 2500,
   "frag_max_words": 3,
+  "min_len": 2,
+
+  "speed_base": 1.15,
+  "speed_step": 0.2,
+  "speed_max": 1.7,
+  "volume": 1.0,
+
+  "voice": "vi-VN-HoaiMyNeural",
+  "pitch": "+0Hz",
+  "edge_grace": 1.0,
+  "edge_recover": 0.8,
   "edge_hold_s": 120,
-  "edge_recover_count": 8
+  "edge_recover_count": 8,
+  "fallback_windows_voice": true,
+  "ws": "ws://127.0.0.1:2333/api/ws/text/origin"
 }

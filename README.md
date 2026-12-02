@@ -1,8 +1,8 @@
-# RDR2 Vietnamese Narrator
+# Game Vietnamese Narrator
 
-Đọc phụ đề tiếng Việt trong game thành giọng nói, chạy **hoàn toàn offline** trên GPU.
+Đọc phụ đề tiếng Việt trong **bất kỳ game nào** thành giọng nói, chạy **hoàn toàn offline** trên GPU.
 
-Dùng cho Red Dead Redemption 2 bản Việt hóa, nhưng chỉnh vùng quét là dùng được cho game khác.
+Có công cụ tự dò vùng phụ đề, nên thêm game mới chỉ mất khoảng 1 phút. Cấu hình sẵn cho Red Dead Redemption 2.
 
 ![Python](https://img.shields.io/badge/python-3.11-blue) ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey) ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -12,7 +12,7 @@ Dùng cho Red Dead Redemption 2 bản Việt hóa, nhưng chỉnh vùng quét l�
 
 Chụp vùng phụ đề trên màn hình → nhận dạng chữ (OCR) → đọc thành tiếng.
 
-Không cần mạng, không cần API key, không tốn tiền.
+Không cần mạng, không cần API key, không tốn tiền. Không đụng vào file game, không inject gì — chỉ đọc pixel trên màn hình, nên không bị anti-cheat để ý.
 
 **Số đo thực tế** (RTX 3080 Ti, 105 câu thoại trong lúc chơi):
 
@@ -23,6 +23,40 @@ Không cần mạng, không cần API key, không tốn tiền.
 | Tỷ lệ dùng giọng offline | **100%** |
 | Câu bị mất | 0 |
 | Thời gian tạo giọng | ~354ms |
+
+---
+
+## Dùng cho game khác
+
+Không có gì gắn cứng với RDR2. Phần riêng của mỗi game chỉ gồm 3 thứ, đều nằm trong config:
+
+| Thứ | Khai báo ở | Bắt buộc? |
+|---|---|---|
+| Vùng phụ đề trên màn hình | `ocr_capture` + `ocr_filter` | Có |
+| Tên cơ chế riêng hay hiện trên HUD | `hud_terms` | Không |
+| Cách đọc tên riêng tiếng Anh | `pron_file` | Không |
+
+Mọi thứ còn lại — lọc HUD, ghép câu bị ngắt, chống đọc lặp, hàng đợi, tăng tốc khi dồn, dự phòng giọng — đều dùng chung cho mọi game.
+
+### Thêm game mới
+
+Mở game, vào cảnh **đang có phụ đề**, rồi:
+
+```bash
+.venv\Scripts\python.exe do_vung_sub.py 60
+```
+
+Cứ chơi bình thường 60 giây. Công cụ ghi lại mọi dòng chữ kèm tọa độ, tự tìm ra dải nào là phụ đề thoại (dựa trên: xuất hiện nhiều, căn giữa, chiều cao chữ đồng đều), rồi in ra đoạn JSON dán thẳng vào `config.json`. Nó cũng liệt kê vài dòng nhận là thoại và vài dòng bị loại, để bạn kiểm tra ngay.
+
+Xem thêm [`games/README.md`](games/).
+
+### Yêu cầu với game
+
+- Phụ đề là **chữ hiển thị trên màn hình** (không phải ảnh bitmap mờ)
+- Chạy cửa sổ hoặc toàn màn hình không viền (fullscreen độc quyền có thể chặn chụp màn hình)
+- Phụ đề ở vị trí cố định — gần như game nào cũng vậy
+
+Đã thử: RDR2. Về nguyên tắc chạy được với mọi game có phụ đề tiếng Việt — visual novel, JRPG, game cốt truyện.
 
 ---
 
@@ -79,9 +113,13 @@ uv venv --python 3.11
 uv pip install edge-tts gtts miniaudio websockets comtypes numpy audiotsm oneocr mss pillow
 ```
 
-Chép `narrator.py`, `phien_am.json`, `start.bat` vào đây, rồi:
+Chép `narrator.py`, `do_vung_sub.py`, `start.bat` vào đây, rồi chọn cấu hình:
 
 ```bash
+# Chơi RDR2 -> dùng cấu hình có sẵn
+cp games/rdr2-config.json config.json
+
+# Game khác -> bắt đầu từ mẫu, rồi chạy do_vung_sub.py để dò vùng phụ đề
 cp config.example.json config.json
 ```
 
@@ -156,7 +194,7 @@ Mỗi câu đang chờ trong hàng đợi làm tăng tốc độ thêm `speed_st
 
 ---
 
-## Phiên âm tên riêng (`phien_am.json`)
+## Phiên âm tên riêng (`pron_file`)
 
 Đổi tên tiếng Anh sang cách đọc tiếng Việt trước khi đưa vào giọng đọc:
 
@@ -212,8 +250,9 @@ So text trong `narrator.log` với phụ đề trên màn hình. Nếu log đún
 
 ## Hạn chế
 
-- **Một giọng cho tất cả nhân vật.** Phụ đề RDR2 không hiện tên người nói nên không tách được giọng theo nhân vật.
+- **Một giọng cho tất cả nhân vật.** Hầu hết game không hiện tên người nói trong phụ đề nên không tách được giọng theo nhân vật.
 - **Chỉ chạy Windows** — phụ thuộc engine OCR của Snipping Tool.
+- **Fullscreen độc quyền** có thể chặn chụp màn hình; chuyển sang chế độ cửa sổ không viền.
 - **Cần GPU** để có độ trễ dưới 1 giây. Không có GPU thì rơi về giọng online.
 - Hội thoại nhiều người nói nhanh vẫn có thể dồn 3-8 giây — cái giá của việc đọc đủ mọi câu.
 
