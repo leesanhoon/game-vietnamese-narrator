@@ -1,0 +1,230 @@
+# RDR2 Vietnamese Narrator
+
+Đọc phụ đề tiếng Việt trong game thành giọng nói, chạy **hoàn toàn offline** trên GPU.
+
+Dùng cho Red Dead Redemption 2 bản Việt hóa, nhưng chỉnh vùng quét là dùng được cho game khác.
+
+![Python](https://img.shields.io/badge/python-3.11-blue) ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey) ![License](https://img.shields.io/badge/license-MIT-green)
+
+---
+
+## Nó làm gì
+
+Chụp vùng phụ đề trên màn hình → nhận dạng chữ (OCR) → đọc thành tiếng.
+
+Không cần mạng, không cần API key, không tốn tiền.
+
+**Số đo thực tế** (RTX 3080 Ti, 105 câu thoại trong lúc chơi):
+
+| Chỉ số | Giá trị |
+|---|---|
+| Độ trễ từ lúc phụ đề hiện đến lúc nghe | **0.39s** (median) |
+| p90 | 0.56s |
+| Tỷ lệ dùng giọng offline | **100%** |
+| Câu bị mất | 0 |
+| Thời gian tạo giọng | ~354ms |
+
+---
+
+## Nguyên tắc thiết kế: không bỏ sót câu nào
+
+Hàng đợi FIFO, không bao giờ cắt câu đang đọc. Khi phụ đề đến dồn dập, nó tăng tốc đọc (giữ nguyên cao độ) thay vì bỏ câu.
+
+---
+
+## Cần gì
+
+- Windows 10/11
+- GPU NVIDIA (khuyến nghị — không có thì vẫn chạy bằng giọng online dự phòng)
+- Python 3.11
+- [LunaTranslator](https://github.com/HIllya51/LunaTranslator) — chỉ để lấy engine OCR của Snipping Tool
+- [VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) phiên bản **>= 3.8.6**
+
+> ⚠️ **Bảo mật:** vieneu dưới 3.8.6 dính lỗ hổng [GHSA-v89x-433c-4w5r](https://github.com/pnnbao97/VieNeu-TTS/security/advisories/GHSA-v89x-433c-4w5r) (mức High) — cho phép chạy mã tùy ý khi load model lạ. Luôn dùng >= 3.8.6.
+
+---
+
+## Cài đặt
+
+### 1. Máy chủ giọng nói (VieNeu-TTS)
+
+```bash
+mkdir -p ~/Apps/VieNeuTTS && cd ~/Apps/VieNeuTTS
+uv venv --python 3.11
+uv pip install vieneu
+
+# Bản CUDA cho GPU — cài TRƯỚC khi thứ khác kéo bản CPU về
+uv pip install torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128
+uv pip install "transformers==4.57.6"
+```
+
+> **Lưu ý:** nâng cấp `vieneu` sau này sẽ kéo theo `huggingface-hub>=2` và `tokenizers>=0.23.3`, làm **vỡ** transformers 4.57.6. Sau mỗi lần nâng cấp phải ghim lại:
+> ```bash
+> uv pip install "huggingface-hub==0.36.2" "tokenizers==0.22.2" --python .venv/Scripts/python.exe
+> ```
+
+Chép `tts-server/tts_server.py` vào thư mục đó rồi chạy:
+
+```bash
+.venv/Scripts/python.exe tts_server.py
+```
+
+Lần đầu tải model mất ~45 giây, các lần sau khởi động ~10 giây.
+
+### 2. Narrator
+
+```bash
+mkdir -p ~/Apps/RDR2Narrator && cd ~/Apps/RDR2Narrator
+uv venv --python 3.11
+uv pip install edge-tts gtts miniaudio websockets comtypes numpy audiotsm oneocr mss pillow
+```
+
+Chép `narrator.py`, `phien_am.json`, `start.bat` vào đây, rồi:
+
+```bash
+cp config.example.json config.json
+```
+
+### 3. Engine OCR
+
+`start.bat` tự chép 3 file (`oneocr.dll`, `oneocr.onemodel`, `onnxruntime.dll`) từ LunaTranslator sang `~/.config/oneocr`. Sửa biến `LUNA_DIR` và `TTS_DIR` ở đầu file cho đúng máy bạn.
+
+---
+
+## Chạy
+
+Bấm `start.bat`. Nó tự bật máy chủ giọng nếu chưa chạy, rồi mở narrator.
+
+---
+
+## Cấu hình (`config.json`)
+
+### Giọng đọc
+
+```json
+{
+  "engine": "vieneu",
+  "vieneu_url": "http://127.0.0.1:8731/tts",
+  "vieneu_voice": "Hải Đăng",
+  "vieneu_grace": 2.0,
+  "vieneu_slow_max": 3,
+  "vieneu_hold_s": 90
+}
+```
+
+VieNeu có 25 giọng dựng sẵn. Một số giọng nam hợp game miền Tây: `Hải Đăng`, `Adam bựa`, `Thái Sơn`, `Quang Sơn`. Xem đủ danh sách:
+
+```python
+from vieneu import Vieneu
+for label, vid in Vieneu().list_preset_voices():
+    print(label, '->', vid)
+```
+
+### Vùng quét phụ đề
+
+```json
+{
+  "ocr_capture": [300, 780, 1320, 300],
+  "ocr_filter": {
+    "y_min": 810, "y_max": 960,
+    "center_x": 960, "center_tol": 80,
+    "h_min": 20, "h_max": 45
+  },
+  "ocr_interval": 0.15
+}
+```
+
+Giá trị trên dành cho RDR2 ở 1920×1080. Một dòng OCR chỉ được nhận nếu thỏa **cả ba**:
+
+- Mép trên nằm trong `[y_min, y_max]`
+- Tâm ngang cách `center_x` không quá `center_tol` (thoại luôn căn giữa, nút bấm thì không)
+- Chiều cao chữ trong `[h_min, h_max]` — lọc chữ trong cảnh (biển hiệu, tài liệu) vốn to hơn nhiều
+
+Muốn chỉnh cho game khác: ghi log mọi dòng OCR kèm tọa độ trong vài phút chơi, rồi chọn khoảng tách được thoại khỏi HUD.
+
+### Tốc độ đọc
+
+```json
+{
+  "speed_base": 1.15,
+  "speed_step": 0.2,
+  "speed_max": 1.7
+}
+```
+
+Mỗi câu đang chờ trong hàng đợi làm tăng tốc độ thêm `speed_step`. Dùng WSOLA khung 40ms để giữ đúng thanh điệu tiếng Việt.
+
+---
+
+## Phiên âm tên riêng (`phien_am.json`)
+
+Đổi tên tiếng Anh sang cách đọc tiếng Việt trước khi đưa vào giọng đọc:
+
+```json
+{
+  "Arthur": "Á-thơ",
+  "O'Driscoll": "Ô-đrít-côn",
+  "Dutch": "Đất",
+  "whiskey": "uýt-ki"
+}
+```
+
+Sửa file rồi khởi động lại là có hiệu lực. Log vẫn giữ nguyên văn gốc.
+
+---
+
+## Cơ chế dự phòng
+
+Chạy **song song** giọng offline và giọng online, ai xong trước trong `vieneu_grace` giây thì dùng:
+
+1. **VieNeu** (offline, GPU) — giọng chính
+2. **Google TTS** — khi GPU bận
+3. **Edge TTS** — dự phòng tiếp
+4. **SAPI tiếng Việt** — cuối cùng
+
+Nếu VieNeu chậm `vieneu_slow_max` câu liên tiếp, nó tự nghỉ `vieneu_hold_s` giây rồi thử lại (thời gian nghỉ nhân đôi mỗi lần).
+
+---
+
+## Xử lý sự cố
+
+**Giọng offline chậm 6-10 giây khi chơi game**
+
+Game đang chiếm GPU ~97%. Giới hạn FPS game (NVIDIA Control Panel → Max Frame Rate 60) hoặc hạ đồ họa một bậc. Đo thực tế: 6516ms → **376ms**.
+
+**Máy chủ TTS chết im lặng khi mở bằng `start.bat`**
+
+Console Windows mặc định code page 437, `print()` chữ có dấu sẽ ném `UnicodeEncodeError`. Đã xử lý bằng `chcp 65001` + `PYTHONIOENCODING=utf-8` + ép UTF-8 cho stdout. Triệu chứng: `/health` trả lời bình thường nhưng `POST /tts` lỗi, rồi mọi kết nối sau đó bị từ chối.
+
+**Đọc nhầm chữ trong menu game**
+
+Chữ menu lọt vào vùng quét. Siết `ocr_filter`, hoặc tắt narrator khi chỉnh settings.
+
+**Câu bị đọc hai lần**
+
+Đang chạy 2 bản narrator. Một bản chạy đúng sẽ có **2** tiến trình `python.exe` (uv tạo tiến trình con), nếu thấy 4 là đang chạy đôi.
+
+**Chữ mất dấu**
+
+So text trong `narrator.log` với phụ đề trên màn hình. Nếu log đúng dấu thì lỗi ở khâu phát, không phải OCR.
+
+---
+
+## Hạn chế
+
+- **Một giọng cho tất cả nhân vật.** Phụ đề RDR2 không hiện tên người nói nên không tách được giọng theo nhân vật.
+- **Chỉ chạy Windows** — phụ thuộc engine OCR của Snipping Tool.
+- **Cần GPU** để có độ trễ dưới 1 giây. Không có GPU thì rơi về giọng online.
+- Hội thoại nhiều người nói nhanh vẫn có thể dồn 3-8 giây — cái giá của việc đọc đủ mọi câu.
+
+---
+
+## Giấy phép
+
+MIT
+
+## Cảm ơn
+
+- [VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) — mô hình giọng nói tiếng Việt
+- [LunaTranslator](https://github.com/HIllya51/LunaTranslator) — engine OCR
+- [oneocr](https://pypi.org/project/oneocr/) — binding Python cho OCR của Snipping Tool

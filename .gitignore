@@ -1,0 +1,18 @@
+# Môi trường ảo Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Log và cấu hình riêng của máy
+narrator.log
+tts_server.log
+config.json
+
+# File tạm
+*.wav
+*.mp3
+samples/
+*.tmp
+.DS_Store
+Thumbs.db
